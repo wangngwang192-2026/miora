@@ -11,7 +11,7 @@ import Combine
 @MainActor
 final class ExistingMuseAdapter: MuseService {
 
-    var onEvent: ((MuseEvent) -> Void)?
+    var onEvent: (@MainActor (MuseEvent) -> Void)?
 
     private let web = WebHolder()
     private let avatar = AvatarStore()

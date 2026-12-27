@@ -99,7 +99,7 @@ final class ChoiceCard: UIStackView {
 
         submitButton.addTarget(
             self,
-            action: #selector(submit),
+            action: #selector(submitTapped),
             for: .touchUpInside
         )
 
@@ -149,7 +149,7 @@ final class ChoiceCard: UIStackView {
         submitButton.isEnabled = !selected.isEmpty
     }
 
-    @objc private func submit() {
+    @objc private func submitTapped() {
 
         guard !selected.isEmpty else {
             return

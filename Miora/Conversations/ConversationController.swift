@@ -204,16 +204,16 @@ final class ConversationController: UITableViewController {
 
                     do {
 
-                        try await service.renameConversation(
+                        try await self.service.renameConversation(
                             id: item.id,
                             title: title
                         )
 
-                        loadConversations()
+                        self.loadConversations()
 
                     } catch {
 
-                        showError("改名失败")
+                        self.showError("改名失败")
                     }
                 }
             }

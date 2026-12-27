@@ -113,6 +113,10 @@ protocol MuseService: AnyObject {
 
     var onEvent: (@MainActor (MuseEvent) -> Void)? { get set }
 
+    /// 头像/名字探针网页层：必须常驻挂在界面层级里（近乎透明、不抢触摸），
+    /// 否则页面不渲染、探针拿不到头像与名字（实验版真机验证的挂法）。
+    var probeWebView: UIView? { get }
+
     func restoreSession() async throws
 
     func login() async throws

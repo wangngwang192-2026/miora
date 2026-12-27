@@ -13,6 +13,8 @@ final class ExistingMuseAdapter: MuseService {
 
     var onEvent: (@MainActor (MuseEvent) -> Void)?
 
+    var probeWebView: UIView? { web.webView }
+
     private let web = WebHolder()
     private let avatar = AvatarStore()
     private let model = ChatModel()
@@ -46,8 +48,8 @@ final class ExistingMuseAdapter: MuseService {
             }
             .store(in: &bag)
         avatar.$name
-            .combineLatest(avatar.$videoURL)
-            .sink { [weak self] _, _ in
+            .combineLatest(avatar.$videoURL, avatar.$image)
+            .sink { [weak self] _, _, _ in
                 guard let self else { return }
                 let p = self.currentProfile()
                 let rev = p.id + ":" + p.avatarRevision
@@ -110,6 +112,7 @@ final class ExistingMuseAdapter: MuseService {
             let probe = MuseProtocolClient(cookieHeader: snap.header,
                                            cookieNames: snap.names)
             if (try? await probe.authCheck()) != nil {
+                web.reload()  // 登录后重载探针页，确保头像 DOM 渲染出来
                 model.afterLogin()
                 await waitForPhase()
                 if model.phase == .connected { return }
@@ -149,8 +152,14 @@ final class ExistingMuseAdapter: MuseService {
     }
 
     func avatarView(profile: MuseProfile) async throws -> UIView {
-        if avatar.videoURL == nil && avatar.image == nil {
+        // 同步可能慢于首屏：重试几轮等探针网页渲染出头像，
+        // 实在拿不到也给静态占位图，绝不空白（后续 profile 事件会换上真头像）。
+        for attempt in 0..<6 {
+            if avatar.videoURL != nil || avatar.image != nil { break }
             await avatar.refresh(from: web)
+            if avatar.videoURL == nil && avatar.image == nil && attempt < 5 {
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+            }
         }
         // 真实动态资源：官方各状态 MP4 本地文件，AVPlayerLooper 无缝循环；
         // 无直链时 AvatarStore 已采样 60 帧拼 animatedImage。
@@ -164,7 +173,13 @@ final class ExistingMuseAdapter: MuseService {
             v.isUserInteractionEnabled = false
             return v
         }
-        throw MuseProtoError.fallback("动态头像尚未同步")
+        let placeholder = UIImageView(
+            image: UIImage(systemName: "person.crop.circle.fill"))
+        placeholder.tintColor = .tertiaryLabel
+        placeholder.contentMode = .scaleAspectFit
+        placeholder.backgroundColor = .clear
+        placeholder.isUserInteractionEnabled = false
+        return placeholder
     }
 
     // MARK: 会话
@@ -238,10 +253,30 @@ final class ExistingMuseAdapter: MuseService {
     static func extractMedia(_ raw: String) -> (String, [MessageMedia]) {
         var media: [MessageMedia] = []
         var text = raw
+        // [[muse_options]] 选项块 -> 结构化选项卡（历史与最终回复都走这里）
+        if let start = text.range(of: "[[muse_options]]"),
+           let end = text.range(of: "[[/muse_options]]",
+                                range: start.upperBound..<text.endIndex) {
+            let body = String(text[start.upperBound..<end.lowerBound])
+            let choices = body.split(separator: "\n").compactMap { line -> MuseChoice? in
+                var t = line.trimmingCharacters(in: .whitespaces)
+                for prefix in ["•", "-", "*", "·"] where t.hasPrefix(prefix) {
+                    t = String(t.dropFirst()).trimmingCharacters(in: .whitespaces)
+                }
+                return t.isEmpty ? nil : MuseChoice(id: t, title: t)
+            }
+            if !choices.isEmpty {
+                let gid = "options-" + String(abs(choices.map(\.id).joined().hashValue))
+                media.append(.choices(MuseChoiceGroup(
+                    id: gid, title: "请选择", choices: choices,
+                    allowsMultiple: false, submitted: false)))
+            }
+            text.removeSubrange(start.lowerBound..<end.upperBound)
+        }
         let pattern = #"!?\[[^\]]*\]\(([^)\s]+)\)"#
         if let re = try? NSRegularExpression(pattern: pattern) {
-            let ns = raw as NSString
-            for m in re.matches(in: raw, range: NSRange(location: 0, length: ns.length)).reversed() {
+            let ns = text as NSString
+            for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
                 let src = ns.substring(with: m.range(at: 1))
                 let lower = src.lowercased()
                 let ext = (lower.split(separator: "?").first.map(String.init) ?? lower)
@@ -276,11 +311,16 @@ final class ExistingMuseAdapter: MuseService {
                 onDelta: { [weak self] cumulative in
                     Task { @MainActor in
                         guard let self else { return }
+                        var shown = cumulative
+                        if let r = shown.range(of: "[[muse_options]]") {
+                            shown = String(shown[..<r.lowerBound])
+                                .trimmingCharacters(in: .whitespacesAndNewlines)
+                        }
                         self.onEvent?(.stream(
                             conversationID: conversationID,
                             messageID: replyID,
                             sequence: sequence.next(),
-                            content: .snapshot(cumulative)))
+                            content: .snapshot(shown)))
                     }
                 },
                 onStatus: { [weak self] code in

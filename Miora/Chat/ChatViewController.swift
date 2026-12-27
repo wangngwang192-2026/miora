@@ -204,6 +204,21 @@ final class ChatViewController:
             for: .touchUpInside
         )
 
+        // 探针网页常驻挂载（实验版真机验证挂法）：不挂则页面不渲染，
+        // 头像/名字探针永远拿不到数据。近乎透明、不抢触摸、不露面。
+        if let probe = service.probeWebView {
+            probe.translatesAutoresizingMaskIntoConstraints = false
+            probe.alpha = 0.01
+            probe.isUserInteractionEnabled = false
+            view.addSubview(probe)
+            NSLayoutConstraint.activate([
+                probe.topAnchor.constraint(equalTo: view.topAnchor),
+                probe.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                probe.widthAnchor.constraint(equalToConstant: 390),
+                probe.heightAnchor.constraint(equalToConstant: 700),
+            ])
+        }
+
         [collection, avatar, connectionLabel,
          composer, bottomButton].forEach {
 

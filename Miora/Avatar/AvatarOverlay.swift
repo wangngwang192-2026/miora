@@ -207,6 +207,11 @@ final class AvatarOverlay: UIView {
                 guard !Task.isCancelled else { return }
 
                 self?.currentRevision = nil
+
+                // 失败不静默吞掉：稍后自动重试，避免头像永久空白
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+                guard !Task.isCancelled, token == self?.generation else { return }
+                self?.install(profile: profile, service: service, force: true)
             }
         }
     }

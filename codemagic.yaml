@@ -1,0 +1,32 @@
+workflows:
+  unsigned-ios:
+    name: Miora unsigned IPA
+
+    instance_type: mac_mini_m2
+
+    environment:
+      xcode: latest
+
+    scripts:
+      - name: Generate Xcode project
+        script: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Validate configuration
+        script: |
+          set -euo pipefail
+          plutil -lint Miora/Info.plist
+          test -f Miora.xcodeproj/project.pbxproj
+          bash -n scripts/package.sh
+          python3 -m py_compile scripts/verify.py
+
+      - name: Release build and verify IPA
+        script: |
+          bash scripts/package.sh
+
+    artifacts:
+      - dist/*.ipa
+      - dist/*.sha256
+      - dist/verification.txt

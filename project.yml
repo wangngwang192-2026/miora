@@ -1,0 +1,34 @@
+name: Miora
+
+options:
+  createIntermediateGroups: true
+
+targets:
+  Miora:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+
+    sources:
+      - path: Miora
+        excludes:
+          - Info.plist
+
+    settings:
+      base:
+        PRODUCT_NAME: Miora
+        PRODUCT_BUNDLE_IDENTIFIER: com.miora.personal.chat.b493e2
+        INFOPLIST_FILE: Miora/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SUPPORTS_MACCATALYST: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+    scheme:
+      gatherCoverageData: false
+

@@ -36,6 +36,8 @@ final class ChatViewController:
 
     private var previousHeight: CGFloat = 0
 
+    private var activated = false
+    private let titleLabel = UILabel()
     private var currentProfile: MuseProfile?
 
     private lazy var collection: UICollectionView = {
@@ -120,13 +122,41 @@ final class ChatViewController:
 
         configureEvents()
 
-        Task {
+        setControlsEnabled(false)
+    }
 
-            await initialLoad()
+    private func setControlsEnabled(_ enabled: Bool) {
+        navigationItem.leftBarButtonItem?.isEnabled = enabled
+        navigationItem.rightBarButtonItems?.forEach { $0.isEnabled = enabled }
+        composer.isUserInteractionEnabled = enabled
+    }
+
+    func beginRestoring() {
+        loadViewIfNeeded()
+        receive(.connection(.connecting))
+    }
+
+    func activateSession() {
+        loadViewIfNeeded()
+        receive(.connection(.connected))
+        if let alert = presentedViewController as? UIAlertController,
+           alert.title == "暂时无法连接" {
+            alert.dismiss(animated: true)
         }
+        guard !activated else { return }
+        activated = true
+        setControlsEnabled(true)
+        Task { [weak self] in await self?.initialLoad() }
     }
 
     private func configureNavigation() {
+        titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
+        titleLabel.text = "Miora"
+        titleLabel.lineBreakMode = .byTruncatingTail
+        let titleStack = UIStackView(arrangedSubviews: [titleLabel, connectionLabel])
+        titleStack.axis = .vertical
+        titleStack.alignment = .center
+        navigationItem.titleView = titleStack
 
         navigationItem.leftBarButtonItem = UIBarButtonItem(
 
@@ -219,7 +249,7 @@ final class ChatViewController:
             ])
         }
 
-        [collection, avatar, connectionLabel,
+        [collection, avatar,
          composer, bottomButton].forEach {
 
             $0.translatesAutoresizingMaskIntoConstraints = false
@@ -273,14 +303,6 @@ final class ChatViewController:
             composer.bottomAnchor.constraint(
                 equalTo: view.keyboardLayoutGuide.topAnchor,
                 constant: -5
-            ),
-
-            connectionLabel.topAnchor.constraint(
-                equalTo: safe.topAnchor
-            ),
-
-            connectionLabel.centerXAnchor.constraint(
-                equalTo: view.centerXAnchor
             ),
 
             bottomButton.trailingAnchor.constraint(
@@ -393,6 +415,9 @@ final class ChatViewController:
 
     func receive(_ event: MuseEvent) {
 
+        if !activated {
+            guard case .connection = event else { return }
+        }
         switch event {
 
         case .session:
@@ -537,7 +562,7 @@ final class ChatViewController:
 
         currentProfile = profile
 
-        navigationItem.title = profile.name
+        titleLabel.text = profile.name
 
         avatar.install(
             profile: profile,
@@ -880,6 +905,7 @@ final class ChatViewController:
         snapshot.appendSections([0])
 
         snapshot.appendItems(order)
+        avatar.setMessagesVisible(!order.isEmpty)
 
         if refreshExisting {
 

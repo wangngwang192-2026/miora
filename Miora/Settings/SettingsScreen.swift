@@ -88,6 +88,16 @@ struct SettingsScreen: View {
                         )
                     }
 
+                    VStack(alignment: .leading, spacing: 12) {
+                        LabeledContent("左右微调", value: "\(Int((preferences.horizontalOffset * 100).rounded()))%")
+                        Slider(value: $preferences.horizontalOffset, in: -0.15...0.15, step: 0.01)
+                        Button("居中") { preferences.horizontalOffset = 0 }
+                            .buttonStyle(.borderless)
+                    }
+                    Toggle("空会话时显示原色", isOn: $preferences.vividWhenEmpty)
+                    Text("有消息时使用上方不透明度，空会话时保留人物原色。")
+                        .font(.footnote).foregroundStyle(.secondary)
+
                     Button("恢复默认设置") {
 
                         preferences.reset()

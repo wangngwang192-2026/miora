@@ -1,10 +1,19 @@
 import UIKit
 import Combine
+import AVFoundation
 
 @MainActor
 final class AvatarOverlay: UIView {
 
     private let container = UIView()
+    private let verticalFade = CAGradientLayer()
+    private let sideFade = CAGradientLayer()
+    private var videoObservation: NSKeyValueObservation?
+    private var offset: CGFloat = 0
+    private var messagesVisible = false
+    private var opacity: CGFloat = 0.7
+    private var vivid = true
+    private var pendingRevision: String?
 
     private let taskLabel = UILabel()
 
@@ -95,6 +104,16 @@ final class AvatarOverlay: UIView {
 
         ])
 
+        let solid = UIColor.black.cgColor
+        let clear = UIColor.clear.cgColor
+        verticalFade.colors = [clear, solid, solid, clear]
+        verticalFade.locations = [0, 0.025, 0.74, 1]
+        sideFade.startPoint = CGPoint(x: 0, y: 0.5)
+        sideFade.endPoint = CGPoint(x: 1, y: 0.5)
+        sideFade.colors = [clear, solid, solid, clear]
+        sideFade.locations = [0, 0.075, 0.925, 1]
+        verticalFade.mask = sideFade
+        container.layer.mask = verticalFade
         observePreferences()
     }
 
@@ -125,15 +144,47 @@ final class AvatarOverlay: UIView {
             }
             .store(in: &subscriptions)
 
-        preferences.$opacity
-            .removeDuplicates()
-            .sink { [weak self] value in
+        preferences.$horizontalOffset.sink { [weak self] value in
+            self?.offset = CGFloat(min(0.15, max(-0.15, value)))
+            self?.setNeedsLayout()
+        }.store(in: &subscriptions)
 
-                self?.container.alpha = CGFloat(
-                    min(1, max(0.2, value))
-                )
-            }
-            .store(in: &subscriptions)
+        preferences.$opacity.combineLatest(preferences.$vividWhenEmpty)
+            .sink { [weak self] value, vivid in
+                self?.opacity = CGFloat(min(1, max(0.2, value)))
+                self?.vivid = vivid
+                self?.updateOpacity()
+            }.store(in: &subscriptions)
+    }
+
+    func setMessagesVisible(_ visible: Bool) {
+        guard messagesVisible != visible else { return }
+        messagesVisible = visible
+        updateOpacity()
+    }
+
+    private func updateOpacity() {
+        container.alpha = vivid && !messagesVisible ? 1 : opacity
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let bounds = container.bounds
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        // Fade at the actual aspect-fit media edge, including letterboxed clips.
+        var picture = bounds
+        if let video = container.subviews.first?.layer as? AVPlayerLayer,
+           !video.videoRect.isEmpty {
+            picture = video.videoRect
+        } else if let image = (container.subviews.first as? UIImageView)?.image {
+            picture = AVMakeRect(aspectRatio: image.size, insideRect: bounds)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        container.transform = CGAffineTransform(translationX: bounds.width * offset, y: 0)
+        verticalFade.frame = picture
+        sideFade.frame = verticalFade.bounds
+        CATransaction.commit()
     }
 
     func install(
@@ -144,9 +195,13 @@ final class AvatarOverlay: UIView {
 
         let revision = profile.id + ":" + profile.avatarRevision
 
-        guard force || currentRevision != revision else {
+        guard force || pendingRevision != revision else { return }
+        if !force && currentRevision == revision {
+            loadingTask?.cancel()
+            pendingRevision = nil
             return
         }
+        pendingRevision = revision
 
         loadingTask?.cancel()
 
@@ -200,6 +255,13 @@ final class AvatarOverlay: UIView {
 
                 ])
 
+                videoObservation = (renderer.layer as? AVPlayerLayer)?.observe(
+                    \.videoRect, options: [.new]
+                ) { [weak self] _, _ in
+                    Task { @MainActor in self?.setNeedsLayout() }
+                }
+                setNeedsLayout()
+                pendingRevision = nil
                 currentRevision = revision
 
             } catch {
@@ -234,6 +296,8 @@ final class AvatarOverlay: UIView {
         loadingTask?.cancel()
 
         currentRevision = nil
+        pendingRevision = nil
+        videoObservation = nil
 
         container.subviews.forEach {
             $0.removeFromSuperview()

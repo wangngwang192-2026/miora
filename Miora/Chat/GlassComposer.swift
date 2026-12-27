@@ -205,11 +205,9 @@ final class GlassComposer:
             return
         }
 
-        onSend?(text)
-
         input.text = ""
-
         textViewDidChange(input)
+        onSend?(text)
 
         UIImpactFeedbackGenerator(
             style: .light

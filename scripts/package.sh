@@ -33,7 +33,7 @@ mkdir "$stage/Payload"
 
 cp -R "$app" "$stage/Payload/"
 
-ipa="Miora-1.0.1-2-Unsigned.ipa"
+ipa="Miora-1.0.2-3-Unsigned.ipa"
 
 (
   cd "$stage"

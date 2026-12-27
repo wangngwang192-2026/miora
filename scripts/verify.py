@@ -36,9 +36,9 @@ def verify(path):
 
         required = {
 
-            "CFBundleShortVersionString": "1.0.1",
+            "CFBundleShortVersionString": "1.0.2",
 
-            "CFBundleVersion": "2",
+            "CFBundleVersion": "3",
 
             "CFBundleExecutable": "Miora",
 

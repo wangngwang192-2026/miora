@@ -29,7 +29,11 @@ final class AppCoordinator {
 
             if case .session(let state) = event {
 
-                route(state)
+                // @Published can notify while the previous phase is still readable.
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.route(state == .expired ? .expired : self.service.sessionState)
+                }
 
                 return
             }
@@ -53,9 +57,15 @@ final class AppCoordinator {
 
                     try await service.restoreSession()
 
-                    route(service.sessionState)
+                    guard visibleState == .restoring else { return }
+                    if service.sessionState == .restoring {
+                        showRestoreFailure()
+                    } else {
+                        route(service.sessionState)
+                    }
 
                 } catch {
+                    guard visibleState == .restoring else { return }
 
                     if service.sessionState == .expired ||
                         service.sessionState == .signedOut {
@@ -81,25 +91,17 @@ final class AppCoordinator {
             return
         }
 
+        // The login sheet owns its transition until the session is authenticated.
+        if state == .restoring && (visibleState == .signedOut || visibleState == .expired) {
+            return
+        }
         visibleState = state
 
         switch state {
 
         case .signedIn:
 
-            let controller = ChatViewController(
-                service: service
-            )
-
-            chat = controller
-
-            let navigation = UINavigationController(
-                rootViewController: controller
-            )
-
-            navigation.navigationBar.prefersLargeTitles = false
-
-            replaceRoot(navigation)
+            showChat().activateSession()
 
         case .signedOut, .expired:
 
@@ -118,33 +120,17 @@ final class AppCoordinator {
 
         case .restoring:
 
-            let controller = UIViewController()
-
-            controller.view.backgroundColor = .systemBackground
-
-            let indicator = UIActivityIndicatorView(
-                style: .large
-            )
-
-            indicator.translatesAutoresizingMaskIntoConstraints = false
-
-            controller.view.addSubview(indicator)
-
-            NSLayoutConstraint.activate([
-
-                indicator.centerXAnchor.constraint(
-                    equalTo: controller.view.centerXAnchor
-                ),
-
-                indicator.centerYAnchor.constraint(
-                    equalTo: controller.view.centerYAnchor
-                )
-            ])
-
-            indicator.startAnimating()
-
-            replaceRoot(controller)
+            // Keep the same renderer and scroll position across reconnects.
+            showChat().beginRestoring()
         }
+    }
+
+    private func showChat() -> ChatViewController {
+        if let chat { return chat }
+        let controller = ChatViewController(service: service)
+        chat = controller
+        replaceRoot(UINavigationController(rootViewController: controller))
+        return controller
     }
 
     private func replaceRoot(
